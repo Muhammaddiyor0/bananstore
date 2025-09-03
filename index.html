@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BananStore</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <style>
+    body { background-color: #f8f9fa; }
+    .hidden { display: none; }
+    header {
+      background-color: #fff;
+      border-bottom: 1px solid #ccc;
+      padding: 10px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .menu { font-size: 24px; cursor: pointer; }
+  </style>
+</head>
+<body>
+
+<!-- 🔐 АВТОРИЗАЦИЯ -->
+<div id="authSection" class="container mt-5">
+  <h2 class="text-center mb-4">Добро пожаловать в BananStore</h2>
+
+  <!-- Регистрация -->
+  <div id="registerForm">
+    <h4>Регистрация</h4>
+    <input id="regUser" type="text" class="form-control mb-2" placeholder="Имя пользователя">
+    <input id="regPass" type="password" class="form-control mb-2" placeholder="Пароль">
+    <input id="regPass2" type="password" class="form-control mb-2" placeholder="Повтор пароля">
+    <button class="btn btn-success w-100" onclick="register()">Зарегистрироваться</button>
+    <p class="mt-3 text-center">Уже есть аккаунт? <a href="#" onclick="toggleAuth(true)">Войти</a></p>
+  </div>
+
+  <!-- Вход -->
+  <div id="loginForm" class="hidden">
+    <h4>Вход</h4>
+    <input id="loginUser" type="text" class="form-control mb-2" placeholder="Имя пользователя">
+    <input id="loginPass" type="password" class="form-control mb-2" placeholder="Пароль">
+    <button class="btn btn-primary w-100" onclick="login()">Войти</button>
+    <p class="mt-3 text-center">Нет аккаунта? <a href="#" onclick="toggleAuth(false)">Зарегистрироваться</a></p>
+  </div>
+</div>
+
+<!-- 🔓 ГЛАВНАЯ ЧАСТЬ -->
+<div id="mainSection" class="hidden">
+  <header>
+    <h4>BananStore</h4>
+    <div>
+      <span id="currentUser" class="me-3"></span>
+      <button class="btn btn-outline-danger btn-sm" onclick="logout()">Выйти</button>
+    </div>
+  </header>
+
+  <div class="container mt-4">
+
+    <!-- Добавить новую дату -->
+    <h5>Создать новую дату</h5>
+    <div class="input-group mb-3">
+      <input id="newDate" type="text" class="form-control" placeholder="Введите название (буквы или цифры)">
+      <button class="btn btn-success" onclick="createNewDate()">Создать</button>
+    </div>
+
+    <!-- Список дат -->
+    <div id="dateList" class="list-group mb-4"></div>
+
+    <!-- Добавление клиента -->
+    <div id="clientSection" class="hidden">
+      <button class="btn btn-secondary mb-3" onclick="returnToMenu()">🔙 Назад</button>
+      <h4 id="currentDateTitle">Дата:</h4>
+
+      <div class="row g-3 mb-3" id="addClientSection">
+        <div class="col-md-3"><input id="clientName" type="text" class="form-control" placeholder="Имя клиента"></div>
+        <div class="col-md-2"><input id="clientDebt" type="number" class="form-control" placeholder="Остаток"></div>
+        <div class="col-md-3"><input id="clientProducts" type="number" class="form-control" placeholder="Сколько кар взял"></div>
+        <div class="col-md-2"><input id="clientStartDate" type="date" class="form-control"></div>
+        <div class="col-md-2"><button class="btn btn-success w-100" onclick="addClient()">Добавить</button></div>
+      </div>
+
+      <!-- Список клиентов -->
+      <div id="clientList" class="row gy-3"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  let currentUser = null;
+  let currentDate = null;
+  let clients = [];
+
+  // Переключение между регистрацией и входом
+  function toggleAuth(showLogin) {
+    document.getElementById('loginForm').classList.toggle('hidden', !showLogin);
+    document.getElementById('registerForm').classList.toggle('hidden', showLogin);
+  }
+
+  // Регистрация
+  function register() {
+    const user = document.getElementById("regUser").value.trim();
+    const pass = document.getElementById("regPass").value;
+    const pass2 = document.getElementById("regPass2").value;
+
+    if (!user || !pass || !pass2) return alert("Заполните все поля");
+    if (pass !== pass2) return alert("Пароли не совпадают");
+
+    let users = JSON.parse(localStorage.getItem("users") || "{}");
+    if (users[user]) return alert("Пользователь уже существует");
+
+    users[user] = { password: pass };
+    localStorage.setItem("users", JSON.stringify(users));
+    alert("Успешная регистрация!");
+    toggleAuth(true);
+  }
+
+  // Вход
+  function login() {
+    const user = document.getElementById("loginUser").value.trim();
+    const pass = document.getElementById("loginPass").value;
+
+    let users = JSON.parse(localStorage.getItem("users") || "{}");
+    if (!users[user] || users[user].password !== pass) {
+      return alert("Неверный логин или пароль");
+    }
+
+    currentUser = user;
+    localStorage.setItem("currentUser", currentUser);
+    loadMainPage();
+  }
+
+  function logout() {
+    localStorage.removeItem("currentUser");
+    location.reload();
+  }
+
+  // Загрузка главного интерфейса
+  function loadMainPage() {
+    document.getElementById("authSection").classList.add("hidden");
+    document.getElementById("mainSection").classList.remove("hidden");
+    document.getElementById("currentUser").textContent = "Пользователь: " + currentUser;
+    loadDateList();
+  }
+
+  // Создание новой даты
+  function createNewDate() {
+    const name = document.getElementById('newDate').value.trim();
+    if (!name) return alert("Введите название!");
+
+    let dates = JSON.parse(localStorage.getItem("dates_" + currentUser) || "[]");
+    if (!dates.includes(name)) {
+      dates.push(name);
+      localStorage.setItem("dates_" + currentUser, JSON.stringify(dates));
+    }
+    loadDateList();
+  }
+
+  // Загрузка списка дат
+  function loadDateList() {
+    const dates = JSON.parse(localStorage.getItem("dates_" + currentUser) || "[]");
+    const list = document.getElementById("dateList");
+    list.innerHTML = "";
+
+    dates.forEach(date => {
+      const wrapper = document.createElement("div");
+      wrapper.className = "list-group-item d-flex justify-content-between align-items-center";
+
+      const btn = document.createElement("button");
+      btn.className = "btn btn-link";
+      btn.textContent = date;
+      btn.onclick = () => openDate(date);
+
+      const delBtn = document.createElement("button");
+      delBtn.className = "btn btn-danger btn-sm";
+      delBtn.textContent = "🗑️";
+      delBtn.onclick = () => deleteDate(date);
+
+      wrapper.appendChild(btn);
+      wrapper.appendChild(delBtn);
+      list.appendChild(wrapper);
+    });
+  }
+
+  function deleteDate(date) {
+    if (confirm(`Удалить дату "${date}"?`)) {
+      let dates = JSON.parse(localStorage.getItem("dates_" + currentUser) || "[]");
+      dates = dates.filter(d => d !== date);
+      localStorage.setItem("dates_" + currentUser, JSON.stringify(dates));
+      localStorage.removeItem("clients_" + currentUser + "_" + date);
+      loadDateList();
+    }
+  }
+
+  function openDate(date) {
+    currentDate = date;
+
+    // Скрываем блок добавления новой даты и список дат
+    document.getElementById("dateList").classList.add("hidden");
+    document.getElementById("newDate").parentElement.classList.add("hidden");
+
+    // Показываем блок клиентов
+    document.getElementById("clientSection").classList.remove("hidden");
+
+    document.getElementById("currentDateTitle").textContent = `Дата: ${date}`;
+    clients = JSON.parse(localStorage.getItem("clients_" + currentUser + "_" + date) || "[]");
+    renderClients();
+  }
+
+
+  function returnToMenu() {
+    saveClients();
+    currentDate = null;
+    clients = [];
+
+    // Скрываем блок клиентов
+    document.getElementById("clientSection").classList.add("hidden");
+
+    // Показываем блок добавления новой даты и список дат
+    document.getElementById("dateList").classList.remove("hidden");
+    document.getElementById("newDate").parentElement.classList.remove("hidden");
+  }
+
+  function saveClients() {
+    if (currentDate) {
+      localStorage.setItem("clients_" + currentUser + "_" + currentDate, JSON.stringify(clients));
+    }
+  }
+
+  function formatDate(dateStr) {
+    const d = new Date(dateStr);
+    return d.toLocaleDateString("ru-RU");
+  }
+
+  function addClient() {
+    const name = document.getElementById("clientName").value.trim();
+    const debt = document.getElementById("clientDebt").value.trim();
+    const qty = document.getElementById("clientProducts").value.trim();
+    const startDate = document.getElementById("clientStartDate").value;
+
+    if (!name || !debt || !qty || !startDate) return alert("Заполните все поля");
+
+    const count = parseInt(qty);
+    const dateStr = formatDate(new Date(startDate).toISOString());
+    const productString = `${count} кар(${dateStr})`;
+
+    const client = {
+      name,
+      debtHistory: [parseFloat(debt)],
+      products: [productString]
+    };
+
+    clients.push(client);
+    saveClients();
+    renderClients();
+
+    document.getElementById("clientName").value = "";
+    document.getElementById("clientDebt").value = "";
+    document.getElementById("clientProducts").value = "";
+    document.getElementById("clientStartDate").value = "";
+  }
+
+  function renderClients() {
+    const container = document.getElementById("clientList");
+    container.innerHTML = "";
+
+    clients.forEach((client, index) => {
+      const card = document.createElement("div");
+      card.className = "col-md-6 mb-3";
+
+      const sum = client.debtHistory.reduce((a, b) => a + b, 0);
+      const debtStr = client.debtHistory.join(" + ") + " = " + sum;
+      const productText = client.products.join(", ");
+
+      card.innerHTML = `
+        <div class="card shadow-sm">
+          <div class="card-body">
+            <div class="d-flex justify-content-between align-items-start">
+              <div>
+                <h5 class="card-title">${client.name}</h5>
+                <p class="card-text">
+                  Остаток: <strong>${debtStr}</strong><br>
+                  Товар: ${productText}
+                </p>
+                <div class="d-flex flex-wrap gap-2">
+                  <button class="btn btn-success btn-sm" onclick="increaseDebt(${index})">+ Остаток</button>
+                  <button class="btn btn-danger btn-sm" onclick="decreaseDebt(${index})">− Остаток</button>
+                  <button class="btn btn-primary btn-sm" onclick="addProduct(${index})">+ Товар</button>
+                  <button class="btn btn-warning btn-sm" onclick="removeProduct(${index})">− Товар</button>
+                </div>
+              </div>
+              <button class="btn btn-outline-danger btn-sm" onclick="deleteClient(${index})">Удалить клиента</button>
+            </div>
+          </div>
+        </div>
+      `;
+      container.appendChild(card);
+    });
+  }
+
+  function increaseDebt(i) {
+    const val = prompt("Сколько добавить к остатку?");
+    const num = parseFloat(val);
+    if (isNaN(num)) return;
+    clients[i].debtHistory.push(num);
+    saveClients();
+    renderClients();
+  }
+
+  function decreaseDebt(i) {
+    const val = prompt("Сколько уменьшить?");
+    const num = parseFloat(val);
+    if (isNaN(num)) return;
+    clients[i].debtHistory.push(-num);
+    saveClients();
+    renderClients();
+  }
+
+  function addProduct(i) {
+    const val = prompt("Сколько кар добавить?");
+    const num = parseInt(val);
+    if (isNaN(num)) return;
+
+    const lastDate = clients[i].products.length ? new Date(clients[i].products[clients[i].products.length - 1].match(/\((.*)\)/)[1]) : new Date();
+    const newDate = new Date(lastDate);
+    newDate.setDate(newDate.getDate() + 1);
+
+    clients[i].products.push(`${num} кар(${formatDate(newDate.toISOString())})`);
+    saveClients();
+    renderClients();
+  }
+
+  function removeProduct(i) {
+    clients[i].products.pop();
+    saveClients();
+    renderClients();
+  }
+
+  function deleteClient(i) {
+    if (confirm("Удалить этого клиента?")) {
+      clients.splice(i, 1);
+      saveClients();
+      renderClients();
+    }
+  }
+
+  // Проверка при загрузке
+  window.onload = () => {
+    const user = localStorage.getItem("currentUser");
+    if (user) {
+      currentUser = user;
+      loadMainPage();
+    }
+  }
+</script>
+
+</body>
+</html>
